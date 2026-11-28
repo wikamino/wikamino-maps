@@ -132,6 +132,10 @@
     #popup-cuerpo td { padding: 3px 4px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
     #popup-cuerpo td:first-child { color: #4b5563; width: 38%; }
 
+    #btn-ubicacion { margin-top: 4px; font-size: 1.05rem; }
+    #btn-ubicacion.geo-on { background: #2563eb !important; color: #fff !important; }
+    #btn-ubicacion.geo-libre { background: #fff !important; color: #2563eb !important; outline: 2px solid #2563eb; }
+
     #main-container {
       position: relative;
       flex: 1;
@@ -343,6 +347,7 @@
       </div>
       <button class="zoom-step-btn" title="Bajar nivel de zoom" onclick="ajustarZoom(-1)">−</button>
       <div id="zoom-level-badge" class="zoom-level-label">Z --</div>
+      <button id="btn-ubicacion" class="zoom-step-btn" title="Mostrar mi ubicación" onclick="alternarUbicacion()">◎</button>
     </div>
 
     <!-- Barra inferior: EPSG:25830 (o proyección efectiva de la vista), zoom, escala y coordenadas -->
@@ -931,6 +936,11 @@
         });
 
         poblarMenuVectoriales();
+
+        // Si el usuario arrastra el mapa, se deja de centrar automáticamente en su ubicación
+        olMap.on("pointerdrag", function() {
+          if (geoWatchId !== null && geoSeguir) { geoSeguir = false; actualizarBotonUbicacion(); }
+        });
         actualizarControlesZoomYEstado();
       }
 
@@ -1091,6 +1101,106 @@
         console.warn("Catastro: no se pudo leer la respuesta, se usa el marco", err);
         mostrarPopup("Catastro", `<iframe src="${escapeHtml(url)}" style="width:100%; height:240px; border:0;"></iframe><p style="margin:6px 0 0; color:#4b5563;">Para abrir la ficha de la parcela usa el enlace de abajo.</p>` + enlace);
       }
+    }
+
+    // --- Mi ubicación (seguimiento GPS) ---
+    let geoWatchId = null, geoFuente = null, geoCapa = null, geoSeguir = true, geoPrimera = true;
+
+    function actualizarBotonUbicacion() {
+      const b = document.getElementById("btn-ubicacion");
+      if (!b) return;
+      const activo = geoWatchId !== null;
+      b.classList.toggle("geo-on", activo && geoSeguir);
+      b.classList.toggle("geo-libre", activo && !geoSeguir);
+      b.title = !activo ? "Mostrar mi ubicación"
+        : (geoSeguir ? "Siguiendo tu ubicación (pulsa para dejar de seguir)" : "Pulsa para volver a centrar en tu ubicación");
+    }
+
+    function crearCapaUbicacion() {
+      geoFuente = new ol.source.Vector();
+      geoCapa = new ol.layer.Vector({
+        source: geoFuente,
+        zIndex: 200,
+        style: function(f) {
+          if (f.get("tipo") === "precision") {
+            return new ol.style.Style({
+              fill: new ol.style.Fill({ color: "rgba(37, 99, 235, 0.12)" }),
+              stroke: new ol.style.Stroke({ color: "rgba(37, 99, 235, 0.55)", width: 1 })
+            });
+          }
+          return new ol.style.Style({
+            image: new ol.style.Circle({
+              radius: 8,
+              fill: new ol.style.Fill({ color: "#2563eb" }),
+              stroke: new ol.style.Stroke({ color: "#ffffff", width: 3 })
+            })
+          });
+        }
+      });
+      olMap.addLayer(geoCapa);
+    }
+
+    function alUbicar(pos) {
+      const view = olMap.getView();
+      const proj = view.getProjection();
+      const c = lonLatToProjection(pos.coords.longitude, pos.coords.latitude, proj.getCode());
+      if (!c || !c.every(isFinite)) return;
+      let k = 1;
+      try { k = ol.proj.getPointResolution(proj, 1, c) || 1; } catch (e) { /* sin corrección */ }
+      geoFuente.clear();
+      const fPrec = new ol.Feature(new ol.geom.Circle(c, (pos.coords.accuracy || 0) / k));
+      fPrec.set("tipo", "precision");
+      const fPto = new ol.Feature(new ol.geom.Point(c));
+      fPto.set("tipo", "punto");
+      geoFuente.addFeatures([fPrec, fPto]);
+      if (geoPrimera) {
+        geoPrimera = false;
+        view.animate({ center: c, zoom: Math.max(view.getZoom() || 0, 16), duration: 600 });
+      } else if (geoSeguir) {
+        view.animate({ center: c, duration: 400 });
+      }
+    }
+
+    function errorUbicacion(err) {
+      const msgs = {
+        1: "No se pudo obtener tu ubicación: permiso denegado. Actívalo en los ajustes del navegador para este sitio.",
+        2: "No se pudo obtener tu ubicación: señal no disponible.",
+        3: "No se pudo obtener tu ubicación: se agotó el tiempo de espera."
+      };
+      setStatus(msgs[err.code] || "No se pudo obtener tu ubicación.", true);
+      if (err.code === 1) detenerUbicacion();
+    }
+
+    function detenerUbicacion() {
+      if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId);
+      geoWatchId = null;
+      if (geoFuente) geoFuente.clear();
+      actualizarBotonUbicacion();
+    }
+
+    function alternarUbicacion() {
+      if (!navigator.geolocation) {
+        setStatus("Tu navegador no permite obtener la ubicación.", true);
+        return;
+      }
+      if (geoWatchId !== null) {
+        if (geoSeguir) { detenerUbicacion(); return; }
+        // Estaba activa pero sin seguir: volver a centrar y seguir
+        geoSeguir = true;
+        actualizarBotonUbicacion();
+        const feats = geoFuente ? geoFuente.getFeatures() : [];
+        const pto = feats.find(f => f.get("tipo") === "punto");
+        if (pto) olMap.getView().animate({ center: pto.getGeometry().getCoordinates(), duration: 400 });
+        return;
+      }
+      if (!geoCapa) crearCapaUbicacion();
+      geoSeguir = true;
+      geoPrimera = true;
+      setStatus("", false);
+      geoWatchId = navigator.geolocation.watchPosition(alUbicar, errorUbicacion, {
+        enableHighAccuracy: true, maximumAge: 5000, timeout: 20000
+      });
+      actualizarBotonUbicacion();
     }
 
     function minimizarPanel() {
