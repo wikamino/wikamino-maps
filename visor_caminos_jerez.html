@@ -313,7 +313,8 @@
         <div id="menu-base" class="basemap-list">
           <button id="btn-minutas" onclick="activarOrtofoto('minutas')">Planimetrías</button>
           <button id="btn-mtn1" onclick="activarOrtofoto('mtn1')">MTN 1ª edición</button>
-          <button id="btn-aleman" onclick="activarOrtofoto('aleman')">Mapa Alemán 1944</button>
+          <button id="btn-minutasmtn50" onclick="activarOrtofoto('minutasmtn50')">Minutas MTN50</button>
+          <button id="btn-aleman" onclick="activarOrtofoto('aleman')">Mapa alemán 1940-1944</button>
           <button id="btn-catastro" onclick="activarOrtofoto('catastro')">Catastro</button>
         </div>
       </div>
@@ -397,6 +398,7 @@
     const BASES_EXTRA = [
       { id: "minutas", url: "https://www.ign.es/wms/minutas-cartograficas", layers: "Minutas" },
       { id: "mtn1", url: "https://www.ign.es/wms/primera-edicion-mtn", layers: "MTN50" },
+      { id: "minutasmtn50", nombre: "Minutas MTN50", url: "https://www.ign.es/wms/primera-edicion-mtn", layers: "", buscar: /minuta/i },
       { id: "aleman", url: "https://www.ideandalucia.es/wms/mta50r_aleman_1944", layers: "maa50_1940" },
       { id: "catastro", url: "https://ovc.catastro.meh.es/Cartografia/WMS/ServidorWMS.aspx", layers: "Catastro", version: "1.1.1", format: "image/png" }
     ];
@@ -411,6 +413,7 @@
     ];
     let capasVect = {};
     let capasBaseExtra = {};
+    let baseActivaId = "pnoa";
     let caminosVisibles = true;
     const PATRONES_TRAZO = [
       [12, 6],
@@ -950,7 +953,13 @@
       if (!capaPNOAOL || !capaAMS1956OL) return;
       capaPNOAOL.setVisible(cual === "pnoa");
       capaAMS1956OL.setVisible(cual === "ams56");
-      BASES_EXTRA.forEach(b => { if (capasBaseExtra[b.id]) capasBaseExtra[b.id].setVisible(cual === b.id); });
+      baseActivaId = cual;
+      BASES_EXTRA.forEach(b => {
+        if (!capasBaseExtra[b.id]) return;
+        // Las bases cuyo nombre de capa se resuelve por GetCapabilities se muestran al localizarlo
+        capasBaseExtra[b.id].setVisible(cual === b.id && (!b.buscar || b.resuelto === true));
+        if (cual === b.id && b.buscar && !b.resuelto) resolverCapaWMS(b);
+      });
       ["pnoa", "ams56"].concat(BASES_EXTRA.map(b => b.id)).forEach(id => {
         const btn = document.getElementById("btn-" + id);
         if (btn) btn.classList.toggle("active", id === cual);
@@ -1201,6 +1210,40 @@
         enableHighAccuracy: true, maximumAge: 5000, timeout: 20000
       });
       actualizarBotonUbicacion();
+    }
+
+    // Localiza por nombre la capa de un WMS (para servicios cuyo nombre de capa no se conoce de antemano)
+    async function resolverCapaWMS(def) {
+      if (def.resolviendo || def.resuelto) return;
+      def.resolviendo = true;
+      try {
+        const resp = await fetch(def.url + "?SERVICE=WMS&REQUEST=GetCapabilities");
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const xml = new DOMParser().parseFromString(await resp.text(), "text/xml");
+        const nombres = [];
+        let hallada = null;
+        Array.from(xml.getElementsByTagNameNS("*", "Layer")).forEach(l => {
+          const nm = Array.from(l.children).find(c => c.localName === "Name");
+          const tt = Array.from(l.children).find(c => c.localName === "Title");
+          if (!nm) return;
+          const name = nm.textContent.trim();
+          const title = tt ? tt.textContent.trim() : "";
+          nombres.push(name + " (" + title + ")");
+          if (!hallada && def.buscar.test(name + " " + title)) hallada = name;
+        });
+        console.info("Capas disponibles en " + def.url + ":", nombres);
+        if (!hallada) throw new Error("no se encontró ninguna capa que coincida");
+        def.layers = hallada;
+        def.resuelto = true;
+        const capa = capasBaseExtra[def.id];
+        capa.getSource().updateParams({ "LAYERS": hallada });
+        if (baseActivaId === def.id) capa.setVisible(true);
+      } catch (err) {
+        console.warn("No se pudo resolver la capa de " + def.nombre, err);
+        setStatus("No se pudo localizar la capa “" + def.nombre + "”: " + err.message, true);
+      } finally {
+        def.resolviendo = false;
+      }
     }
 
     function minimizarPanel() {
