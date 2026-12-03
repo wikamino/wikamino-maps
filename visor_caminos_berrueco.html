@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visor Wikamino | Caminos públicos entorno a Berrueco (según cartografía antigua)</title>
+
+  <!-- Estilos oficiales de API Mapea (CNIG / IGN) -->
+  <link rel="stylesheet" href="https://componentes.cnig.es/api-core/assets/css/apiign.ol.min.css" />
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      background: #f4f6f8;
+      color: #1f2933;
+    }
+    header {
+      background: #1b4332;
+      color: #ffffff;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+      z-index: 1000;
+    }
+    header h1 {
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+    header p {
+      font-size: 0.8rem;
+      color: #d8f3dc;
+      margin-top: 2px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn {
+      background: #2d6a4f;
+      color: #fff;
+      border: 1px solid #52b788;
+      padding: 7px 13px;
+      border-radius: 5px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .btn:hover { background: #40916c; }
+    .btn-secondary {
+      background: #ffffff;
+      color: #1b4332;
+      border: 1px solid #b7e4c7;
+    }
+    .btn-secondary:hover { background: #e9f5ee; }
+
+    .layer-switch {
+      display: inline-flex;
+      background: #132a1e;
+      padding: 3px;
+      border-radius: 6px;
+      border: 1px solid #40916c;
+    }
+    .layer-switch button {
+      background: transparent;
+      color: #d8f3dc;
+      border: none;
+      padding: 5px 11px;
+      font-size: 0.8rem;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .layer-switch button.active {
+      background: #52b788;
+      color: #081c15;
+      font-weight: 600;
+    }
+
+    .basemap-menu { position: relative; display: inline-block; }
+    .basemap-menu > button {
+      background: #132a1e; color: #d8f3dc; border: 1px solid #40916c; border-radius: 6px;
+      padding: 8px 12px; font-size: 0.8rem; cursor: pointer; font-weight: 500;
+    }
+    .basemap-menu > button.active { background: #52b788; color: #081c15; font-weight: 600; }
+    .basemap-list {
+      display: none; position: absolute; top: calc(100% + 4px); right: 0; min-width: 190px;
+      background: #132a1e; border: 1px solid #40916c; border-radius: 6px; overflow: hidden;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.3); z-index: 2000;
+    }
+    .basemap-list.open { display: block; }
+    .basemap-list button {
+      display: block; width: 100%; text-align: left; background: transparent; color: #d8f3dc;
+      border: none; padding: 9px 12px; font-size: 0.82rem; cursor: pointer;
+    }
+    .basemap-list button:hover { background: #1b4332; }
+    .basemap-list button.active { background: #52b788; color: #081c15; font-weight: 600; }
+    #info-panel .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #btn-min-panel {
+      border: 1px solid #9ca3af; background: #fff; color: #374151; border-radius: 4px;
+      width: 28px; height: 24px; line-height: 1; font-weight: 700; cursor: pointer;
+    }
+    #info-panel.minimizado #feature-details { display: none; }
+
+    .basemap-list label {
+      display: flex; align-items: center; gap: 8px; padding: 9px 12px; color: #d8f3dc;
+      font-size: 0.82rem; cursor: pointer; white-space: nowrap;
+    }
+    .basemap-list label:hover { background: #1b4332; }
+    #popup-consulta {
+      display: none; position: fixed; right: 14px; bottom: 40px; width: 340px; max-width: calc(100vw - 28px);
+      max-height: 55vh; overflow: auto; background: #fff; color: #111827; font-size: 0.8rem;
+      border: 1px solid #9ca3af; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.35); z-index: 1500;
+    }
+    #popup-consulta .popup-head {
+      display: flex; justify-content: space-between; align-items: center; padding: 6px 10px;
+      background: #2d6a4f; color: #fff; position: sticky; top: 0;
+    }
+    #popup-consulta .popup-head button { background: transparent; border: none; color: #fff; font-size: 1.2rem; cursor: pointer; line-height: 1; }
+    #popup-cuerpo { padding: 8px 10px; }
+    #popup-cuerpo table { width: 100%; border-collapse: collapse; }
+    #popup-cuerpo td { padding: 3px 4px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+    #popup-cuerpo td:first-child { color: #4b5563; width: 38%; }
+
+    #btn-ubicacion { margin-top: 4px; font-size: 1.05rem; }
+    #btn-ubicacion.geo-on { background: #2563eb !important; color: #fff !important; }
+    #btn-ubicacion.geo-libre { background: #fff !important; color: #2563eb !important; outline: 2px solid #2563eb; }
+
+    #main-container {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+    }
+    #mapjs {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Complemento de niveles de zoom: botón deslizante sobre una línea */
+    #zoom-line-control {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 8px;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.18);
+      z-index: 900;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+    }
+    .zoom-step-btn {
+      width: 28px;
+      height: 24px;
+      border: 1px solid #2d6a4f;
+      background: #2d6a4f;
+      color: #ffffff;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .zoom-step-btn:hover { background: #40916c; }
+
+    .zoom-track-wrap {
+      position: relative;
+      height: 168px;
+      width: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 0;
+    }
+    .zoom-line {
+      position: absolute;
+      top: 8px;
+      bottom: 8px;
+      left: 50%;
+      width: 3px;
+      transform: translateX(-50%);
+      background: #94a3b8;
+      border-radius: 2px;
+      pointer-events: none;
+    }
+    input[type="range"].zoom-slider-button {
+      writing-mode: vertical-lr;
+      direction: rtl;
+      appearance: slider-vertical;
+      -webkit-appearance: slider-vertical;
+      width: 28px;
+      height: 154px;
+      background: transparent;
+      cursor: pointer;
+      z-index: 2;
+    }
+    .zoom-level-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #1b4332;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      border-radius: 4px;
+      padding: 3px 6px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Barra inferior de estado cartográfico */
+    #map-statusbar {
+      position: absolute;
+      bottom: 8px;
+      right: 14px;
+      background: rgba(19, 42, 30, 0.92);
+      color: #ecfdf5;
+      padding: 5px 10px;
+      border-radius: 5px;
+      font-size: 0.74rem;
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      z-index: 900;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+    }
+
+    #info-panel {
+      position: absolute;
+      bottom: 24px;
+      left: 14px;
+      width: 365px;
+      max-width: calc(100vw - 28px);
+      max-height: calc(100vh - 140px);
+      overflow-y: auto;
+      background: rgba(255, 255, 255, 0.97);
+      border-left: 4px solid #2d6a4f;
+      border-radius: 6px;
+      padding: 12px 14px;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.22);
+      font-size: 0.82rem;
+      z-index: 900;
+    }
+    #info-panel h3 {
+      font-size: 0.9rem;
+      color: #1b4332;
+      margin-bottom: 6px;
+    }
+    #info-panel table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
+    #info-panel td {
+      padding: 4px 5px;
+      border-bottom: 1px solid #e5e7eb;
+      vertical-align: top;
+    }
+    #info-panel td:first-child {
+      font-weight: 600;
+      color: #374151;
+      width: 36%;
+    }
+    .pager { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
+    .pager-label { width: 100%; font-size: 0.74rem; color: #4b5563; margin-bottom: 2px; }
+    .pager button { min-width: 28px; height: 26px; padding: 0 7px; border: 1px solid #2d6a4f; background: #fff; color: #1b4332; border-radius: 4px; font-size: 0.78rem; cursor: pointer; }
+    .pager button:hover:not(:disabled) { background: #e9f5ee; }
+    .pager button.active { background: #2d6a4f; color: #fff; font-weight: 700; }
+    .pager button:disabled { opacity: 0.4; cursor: default; }
+    .pager .gap { color: #6b7280; padding: 0 2px; }
+    .status-note {
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 4px;
+      background: #f0fdf4;
+      color: #166534;
+      font-size: 0.75rem;
+      border: 1px solid #bbf7d0;
+    }
+    .status-warn {
+      background: #fef2f2;
+      color: #991b1b;
+      border-color: #fecaca;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Visor Wikamino | Caminos públicos entorno a Berrueco (según cartografía antigua)</h1>
+    </div>
+    <div class="toolbar">
+      <div class="layer-switch" title="Conmutar cartografía y ortofotografía base">
+        <button id="btn-pnoa" class="active" onclick="activarOrtofoto('pnoa')">PNOA Máxima Actualidad</button>
+        <button id="btn-ams56" onclick="activarOrtofoto('ams56')">Vuelo Americano B (1956)</button>
+      </div>
+      <div class="basemap-menu">
+        <button id="btn-base" onclick="toggleMenuBase(event)" title="Otros mapas base">Mapas Base ▾</button>
+        <div id="menu-base" class="basemap-list">
+          <button id="btn-minutas" onclick="activarOrtofoto('minutas')">Planimetrías</button>
+          <button id="btn-mtn1" onclick="activarOrtofoto('mtn1')">MTN 1ª edición</button>
+          <button id="btn-minutasmtn50" onclick="activarOrtofoto('minutasmtn50')">Minutas MTN50</button>
+          <button id="btn-aleman" onclick="activarOrtofoto('aleman')">Mapa alemán 1940-1944</button>
+          <button id="btn-catastro" onclick="activarOrtofoto('catastro')">Catastro</button>
+        </div>
+      </div>
+      <div class="basemap-menu">
+        <button id="btn-vect" onclick="toggleMenuVect(event)" title="Capas vectoriales (GeoJSON)">Capas Vectoriales ▾</button>
+        <div id="menu-vect" class="basemap-list" onclick="event.stopPropagation()"></div>
+      </div>
+      <button class="btn btn-secondary" onclick="verTodosLosCaminos()">Encuadrar todos</button>
+    </div>
+  </header>
+
+  <div id="main-container">
+    <div id="mapjs" class="m-container"></div>
+
+    <!-- Complemento de niveles de zoom: botón deslizante sobre una línea + pasos +/- -->
+    <div id="zoom-line-control" title="Nivel de zoom (botón sobre línea)">
+      <button class="zoom-step-btn" title="Subir nivel de zoom" onclick="ajustarZoom(1)">+</button>
+      <div class="zoom-track-wrap">
+        <div class="zoom-line"></div>
+        <input
+          id="zoom-line-slider"
+          class="zoom-slider-button"
+          type="range"
+          min="5"
+          max="20"
+          step="0.5"
+          value="15"
+          aria-label="Nivel de zoom sobre línea"
+          oninput="fijarZoomDesdeLinea(this.value)"
+        />
+      </div>
+      <button class="zoom-step-btn" title="Bajar nivel de zoom" onclick="ajustarZoom(-1)">−</button>
+      <div id="zoom-level-badge" class="zoom-level-label">Z --</div>
+      <button id="btn-ubicacion" class="zoom-step-btn" title="Mostrar mi ubicación" onclick="alternarUbicacion()">◎</button>
+    </div>
+
+    <!-- Barra inferior: EPSG:25830 (o proyección efectiva de la vista), zoom, escala y coordenadas -->
+    <div id="map-statusbar">
+      <span>SRC: <strong id="sb-srs">EPSG:25830</strong></span>
+      <span id="sb-zoom">Zoom: --</span>
+      <span id="sb-scale">Escala: --</span>
+      <span id="sb-coords">X, Y: --, --</span>
+    </div>
+
+    <div id="info-panel">
+      <div class="panel-head"><h3 style="margin:0;">Listado de caminos</h3><button id="btn-min-panel" onclick="minimizarPanel()" title="Minimizar panel">_</button></div>
+      <div id="status-box" class="status-note status-warn" style="display:none;"></div>
+      <div id="feature-details">
+        <p style="color:#4b5563;">Selecciona un camino en el desplegable o haz clic sobre él en el mapa:</p>
+        <select id="selector-caminos" style="width:100%; margin-top:6px; padding:6px; border-radius:4px; border:1px solid #6b7280;" onchange="seleccionarPorIndice(this.value)">
+          <option value="">-- Seleccionar camino --</option>
+        </select>
+        <div id="paginador-tramos"></div>
+        <div id="tabla-atributos"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Proj4js y API Mapea (CNIG / IGN) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.11.0/proj4.js"></script>
+  <script src="https://componentes.cnig.es/api-core/vendor/browser-polyfill.js"></script>
+  <script src="https://componentes.cnig.es/api-core/js/apiign.ol.min.js"></script>
+  <script src="https://componentes.cnig.es/api-core/js/configuration.js"></script>
+
+  <script>
+    // URLs de la capa de caminos (se prueban en orden hasta que una responde)
+    const GEOJSON_URLS = [
+      "https://raw.githubusercontent.com/wikamino/wikamino-maps/main/caminos_entorno_berrueco.geojson",
+      "https://wikamino.github.io/wikamino-maps/caminos_entorno_berrueco.geojson" // solo si activas GitHub Pages en ese repo
+    ];
+    // Centro provisional (lon, lat); al cargar, el mapa se encuadra a la extensión de los caminos
+    const CENTRO_INICIAL = [-3.46, 40.86];
+    // CRS de los datos; se detecta automáticamente al cargar el GeoJSON
+    let CRS_DATOS = "EPSG:25830";
+
+    const PALETA_CAMINOS = [
+      "#e63946", "#f4a261", "#3a86ff", "#8338ec", "#ff006e", "#ffbe0b",
+      "#fb5607", "#9b5de5", "#ef476f", "#52b788", "#d97706", "#6a4c93",
+      "#80b918", "#b5179e", "#7f5539", "#588157", "#c1121f", "#ff7f50",
+      "#4361ee", "#9d4edd", "#bc6c25", "#2d6a4f", "#e07a5f", "#a8326b"
+    ];
+    // Mapas base adicionales (menú "Mapas Base"), servidos por WMS
+    const BASES_EXTRA = [
+      { id: "minutas", url: "https://www.ign.es/wms/minutas-cartograficas", layers: "Minutas" },
+      { id: "mtn1", url: "https://www.ign.es/wms/primera-edicion-mtn", layers: "MTN50" },
+      { id: "minutasmtn50", nombre: "Minutas MTN50", url: "https://www.ign.es/wms/primera-edicion-mtn", layers: "", buscar: /minuta/i },
+      { id: "aleman", url: "https://www.ideandalucia.es/wms/mta50r_aleman_1944", layers: "maa50_1940" },
+      { id: "catastro", url: "https://ovc.catastro.meh.es/Cartografia/WMS/ServidorWMS.aspx", layers: "Catastro", version: "1.1.1", format: "image/png" }
+    ];
+
+    // Capas vectoriales GeoJSON (menú "Capas Vectoriales"). Para añadir otra, basta una entrada más.
+    // El fichero se busca en la misma ruta de GitHub que la capa de caminos.
+    const CAPAS_VECTORIALES = [
+      {
+        id: "terminos_municipales", nombre: "Términos municipales", fichero: "terminos_municipales.geojson",
+        estilo: estiloTerminoMunicipal, zIndex: 40
+      }
+    ];
+    let capasVect = {};
+    let capasBaseExtra = {};
+    let baseActivaId = "pnoa";
+    let caminosVisibles = true;
+    const PATRONES_TRAZO = [
+      [12, 6],
+      [16, 6, 4, 6],
+      [8, 5],
+      [14, 5, 2, 5, 2, 5],
+      [10, 8]
+    ];
+
+    // El cuadro de estado solo se muestra si hay un error
+    function setStatus(msg, isWarn = false) {
+      const box = document.getElementById("status-box");
+      if (!box) return;
+      if (!isWarn) { box.style.display = "none"; return; }
+      box.textContent = msg;
+      box.style.display = "block";
+    }
+
+    function registrarEPSG25830() {
+      if (typeof proj4 !== "undefined") {
+        if (!proj4.defs("EPSG:25830")) {
+          proj4.defs("EPSG:25830", "+proj=utm +zone=30 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs");
+        }
+        if (typeof ol !== "undefined" && ol.proj && ol.proj.proj4 && typeof ol.proj.proj4.register === "function") {
+          ol.proj.proj4.register(proj4);
+        }
+      }
+      if (typeof proj4 !== "undefined") {
+        const extra = {
+          "EPSG:25829": "+proj=utm +zone=29 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+          "EPSG:25831": "+proj=utm +zone=31 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+          "EPSG:32629": "+proj=utm +zone=29 +datum=WGS84 +units=m +no_defs",
+          "EPSG:32630": "+proj=utm +zone=30 +datum=WGS84 +units=m +no_defs",
+          "EPSG:32631": "+proj=utm +zone=31 +datum=WGS84 +units=m +no_defs",
+          "EPSG:23030": "+proj=utm +zone=30 +ellps=intl +towgs84=-131,-100.3,-163.5,-1.244,-0.020,-1.144,9.39 +units=m +no_defs",
+          "EPSG:4258": "+proj=longlat +ellps=GRS80 +no_defs"
+        };
+        Object.keys(extra).forEach(k => { if (!proj4.defs(k)) proj4.defs(k, extra[k]); });
+        if (typeof ol !== "undefined" && ol.proj && ol.proj.proj4 && typeof ol.proj.proj4.register === "function") {
+          ol.proj.proj4.register(proj4);
+        }
+      }
+      if (typeof ol !== "undefined" && ol.proj && !ol.proj.get("EPSG:25830")) {
+        ol.proj.addProjection(new ol.proj.Projection({
+          code: "EPSG:25830",
+          units: "m",
+          extent: [-720000, 3850000, 1100000, 4860000]
+        }));
+      }
+    }
+
+    function lonLatToProjection(lon, lat, targetProj) {
+      if (typeof ol !== "undefined" && ol.proj && typeof ol.proj.transform === "function") {
+        try {
+          const res = ol.proj.transform([lon, lat], "EPSG:4326", targetProj);
+          if (Array.isArray(res) && res.length >= 2 && res.every(isFinite)) {
+            return res;
+          }
+        } catch (e) {}
+      }
+      if (typeof proj4 !== "undefined") {
+        const res = proj4("EPSG:4326", targetProj, [lon, lat]);
+        if (Array.isArray(res) && res.length >= 2 && res.every(isFinite)) {
+          return res;
+        }
+      }
+      return [lon, lat];
+    }
+
+    function primeraCoordenada(geom) {
+      let c = geom && geom.coordinates;
+      while (Array.isArray(c) && Array.isArray(c[0])) c = c[0];
+      return Array.isArray(c) ? c : null;
+    }
+
+    function detectarCRS(data) {
+      const name = data && data.crs && data.crs.properties && data.crs.properties.name;
+      if (name) {
+        if (/CRS84/i.test(name)) return "EPSG:4326";
+        const m = String(name).match(/(\d{4,5})\s*$/);
+        if (m) return "EPSG:" + m[1];
+      }
+      // Sin bloque crs: por especificación GeoJSON sería 4326; se comprueba por magnitud
+      const f = (data.features || []).find(x => x && x.geometry);
+      const c = f ? primeraCoordenada(f.geometry) : null;
+      if (c && (Math.abs(c[0]) > 180 || Math.abs(c[1]) > 90)) return "EPSG:25830";
+      return "EPSG:4326";
+    }
+
+    async function obtenerGeoJSONCrudo() {
+      let ultimoError = null;
+      for (const url of GEOJSON_URLS) {
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error("HTTP " + resp.status + " en " + url);
+          const data = await resp.json();
+          if (data && Array.isArray(data.features) && data.features.length > 0) {
+            CRS_DATOS = detectarCRS(data);
+            console.info("GeoJSON cargado desde", url, "· CRS:", CRS_DATOS);
+            return data;
+          }
+          throw new Error("GeoJSON vacío en " + url);
+        } catch (err) {
+          console.warn("No se pudo cargar", url, err);
+          ultimoError = err;
+        }
+      }
+      throw new Error("No se pudo cargar la capa de caminos. " + (ultimoError ? ultimoError.message : ""));
+    }
+
+    function valorCampo(raw, nombres) {
+      const claves = Object.keys(raw);
+      for (const n of nombres) {
+        const k = claves.find(c => c.toLowerCase() === n.toLowerCase());
+        if (k !== undefined && raw[k] !== null && String(raw[k]).trim() !== "") return raw[k];
+      }
+      return null;
+    }
+
+    // Longitud de la geometría (solo para comparar tramos de un mismo camino)
+    function longitudGeom(g) {
+      let t = 0;
+      const rec = (c) => {
+        if (!Array.isArray(c) || !c.length || !Array.isArray(c[0])) return;
+        if (typeof c[0][0] === "number") {
+          for (let i = 1; i < c.length; i++) t += Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]);
+        } else c.forEach(rec);
+      };
+      if (g) rec(g.coordinates);
+      return t;
+    }
+
+    function prepararGeoJSONCaminos(rawGeoJSON) {
+      const sourceFC = rawGeoJSON || { features: [] };
+      const features = (sourceFC.features || []).map((f, rIdx) => {
+        const raw = f.properties || {};
+        const codigo = String(valorCampo(raw, ["codigo", "cod", "id_camino", "id"]) ?? `FID-${raw.fid || (rIdx + 1)}`).trim();
+        return {
+          type: "Feature",
+          geometry: f.geometry,
+          properties: {
+            ...raw,
+            _featureIndex: rIdx,
+            _long: longitudGeom(f.geometry),
+            codigo,
+            nom_propuesto: valorCampo(raw, ["nom_propuesto", "nom_propue", "nombre", "nom", "name", "denominacion"]) || codigo,
+            titularidad: valorCampo(raw, ["titularidad", "titularida"]),
+            pecuaria: valorCampo(raw, ["pecuaria"]),
+            longitud: valorCampo(raw, ["longitud", "longitud_m", "SHAPE_Leng"]) ?? (CRS_DATOS !== "EPSG:4326" && CRS_DATOS !== "EPSG:4258" ? longitudGeom(f.geometry) : null),
+            deslinde: valorCampo(raw, ["deslinde", "deslindado"]),
+            fotointerpretacion: valorCampo(raw, ["fotointerpretacion", "fotointerp"]),
+            firme: valorCampo(raw, ["firme"]),
+            municipio: valorCampo(raw, ["municipio"]),
+            tramo: valorCampo(raw, ["tramo"])
+          }
+        };
+      });
+      return { type: "FeatureCollection", crs: { type: "name", properties: { name: CRS_DATOS } }, features };
+    }
+
+    let caminosLista = [];          // un elemento por camino (codigo) con todos sus tramos
+    const caminoPorCodigo = {};
+    let estilosPorCodigo = {};      // mismo estilo para todos los tramos de un codigo
+    let caminoActual = null;
+    let tramoActual = 0;
+    let olFeatsResaltadas = [];
+
+    function construirCaminos(features) {
+      caminosLista = [];
+      Object.keys(caminoPorCodigo).forEach(k => delete caminoPorCodigo[k]);
+      features.forEach(f => {
+        const cod = f.properties.codigo;
+        let c = caminoPorCodigo[cod];
+        if (!c) { c = { codigo: cod, nombre: f.properties.nom_propuesto, tramos: [] }; caminoPorCodigo[cod] = c; caminosLista.push(c); }
+        c.tramos.push(f);
+      });
+      caminosLista.sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
+      estilosPorCodigo = {};
+      caminosLista.forEach((c, i) => {
+        estilosPorCodigo[c.codigo] = {
+          color: PALETA_CAMINOS[i % PALETA_CAMINOS.length],
+          lineDash: null
+        };
+        // Orden de los tramos: por el campo "tramo" (001, 002...) y, si falta o empata, por el orden del fichero
+        c.tramos.sort((x, y) => {
+          const tx = x.properties.tramo, ty = y.properties.tramo;
+          if (tx === null && ty === null) return x.properties._featureIndex - y.properties._featureIndex;
+          if (tx === null) return 1;
+          if (ty === null) return -1;
+          return String(tx).localeCompare(String(ty), "es", { numeric: true }) || (x.properties._featureIndex - y.properties._featureIndex);
+        });
+        let principal = c.tramos[0];
+        c.tramos.forEach(t => { if (t.properties._long > principal.properties._long) principal = t; });
+        c.tramos.forEach(t => { t.properties._principal = (t === principal); });
+        c.nombre = principal.properties.nom_propuesto;
+      });
+    }
+
+    let mapaMapea = null;
+    let olMap = null;
+    let vistaActivaCode = "EPSG:3857";
+    let capaPNOAOL = null;
+    let capaAMS1956OL = null;
+    let capaResaltadoOL = null;
+    let fuenteResaltadoOL = null;
+    let geojsonGlobal = null;
+    let olVectorHelper = null;
+
+    function actualizarControlesZoomYEstado() {
+      if (!olMap) return;
+      const view = olMap.getView();
+      const zoomRaw = view.getZoom();
+      const zoomNum = (typeof zoomRaw === "number" && isFinite(zoomRaw)) ? Number(zoomRaw.toFixed(1)) : null;
+
+      const slider = document.getElementById("zoom-line-slider");
+      if (slider && zoomNum !== null) {
+        const minV = Number(slider.min);
+        const maxV = Number(slider.max);
+        slider.value = String(Math.max(minV, Math.min(maxV, zoomNum)));
+      }
+
+      const badge = document.getElementById("zoom-level-badge");
+      if (badge) badge.textContent = zoomNum !== null ? `Z ${zoomNum}` : "Z --";
+
+      const sbZoom = document.getElementById("sb-zoom");
+      if (sbZoom) sbZoom.textContent = zoomNum !== null ? `Zoom: ${zoomNum}` : "Zoom: --";
+
+      const res = view.getResolution();
+      const sbScale = document.getElementById("sb-scale");
+      if (sbScale && typeof res === "number" && isFinite(res)) {
+        const scaleDenom = Math.round(res / 0.00028);
+        sbScale.textContent = `Escala ~1:${scaleDenom.toLocaleString("es-ES")}`;
+      }
+    }
+
+    function fijarZoomDesdeLinea(val) {
+      if (!olMap) return;
+      const z = Number(val);
+      if (isFinite(z)) {
+        olMap.getView().setZoom(z);
+        actualizarControlesZoomYEstado();
+      }
+    }
+
+    function ajustarZoom(delta) {
+      if (!olMap) return;
+      const view = olMap.getView();
+      const current = view.getZoom();
+      if (typeof current === "number" && isFinite(current)) {
+        view.animate({ zoom: current + delta, duration: 200 });
+      }
+    }
+
+    function crearOrtofotosTeseladasOL(projCode) {
+      const is25830 = (projCode === "EPSG:25830");
+      const projObj = ol.proj.get(projCode) || ol.proj.get("EPSG:3857");
+      const extentObj = projObj.getExtent();
+      const originObj = ol.extent.getTopLeft(extentObj);
+      const baseRes0 = is25830 ? 78271.51696402048 : 156543.03392804097;
+      const resolutionsArr = Array.from({ length: 22 }, (_, z) => baseRes0 / Math.pow(2, z));
+      const matrixIdsArr = Array.from({ length: 22 }, (_, z) => String(z));
+
+      const tileGrid = new ol.tilegrid.WMTS({
+        origin: originObj,
+        resolutions: resolutionsArr,
+        matrixIds: matrixIdsArr
+      });
+
+      const sourcePNOA = new ol.source.WMTS({
+        url: "https://www.ign.es/wmts/pnoa-ma",
+        layer: "OI.OrthoimageCoverage",
+        matrixSet: is25830 ? "EPSG:25830" : "GoogleMapsCompatible",
+        format: "image/jpeg",
+        style: "default",
+        projection: projObj,
+        tileGrid: tileGrid,
+        crossOrigin: "anonymous"
+      });
+
+      capaPNOAOL = new ol.layer.Tile({
+        source: sourcePNOA,
+        visible: true,
+        zIndex: 1
+      });
+
+      sourcePNOA.on("tileloaderror", function() {
+        if (capaPNOAOL && capaPNOAOL.get("fallbackApplied") !== true) {
+          capaPNOAOL.set("fallbackApplied", true);
+          capaPNOAOL.setSource(new ol.source.TileWMS({
+            url: "https://www.ign.es/wms-inspire/pnoa-ma",
+            params: { "LAYERS": "OI.OrthoimageCoverage", "TILED": true },
+            projection: projCode,
+            serverType: "mapserver",
+            crossOrigin: "anonymous"
+          }));
+        }
+      });
+
+      const sourceAMS1956 = new ol.source.WMTS({
+        url: "https://www.ign.es/wmts/ams-1956-1957",
+        layer: "AMS_1956-1957",
+        matrixSet: is25830 ? "EPSG:25830" : "GoogleMapsCompatible",
+        format: "image/jpeg",
+        style: "default",
+        projection: projObj,
+        tileGrid: tileGrid,
+        crossOrigin: "anonymous"
+      });
+
+      sourceAMS1956.on("tileloaderror", function() {
+        if (capaAMS1956OL && capaAMS1956OL.get("fallbackApplied") !== true) {
+          capaAMS1956OL.set("fallbackApplied", true);
+          capaAMS1956OL.setSource(new ol.source.TileWMS({
+            url: "https://www.ign.es/wms/pnoa-historico",
+            params: { "LAYERS": "AMS_1956-1957", "TILED": true },
+            projection: projCode,
+            serverType: "mapserver",
+            crossOrigin: "anonymous"
+          }));
+        }
+      });
+
+      capaAMS1956OL = new ol.layer.Tile({
+        source: sourceAMS1956,
+        visible: false,
+        zIndex: 2
+      });
+
+      capasBaseExtra = {};
+      BASES_EXTRA.forEach((b, i) => {
+        capasBaseExtra[b.id] = new ol.layer.Tile({
+          source: new ol.source.TileWMS({
+            url: b.url,
+            params: Object.assign({ "LAYERS": b.layers, "TILED": true }, b.version ? { "VERSION": b.version } : {}, b.format ? { "FORMAT": b.format } : {}),
+            projection: projCode,
+            serverType: "mapserver",
+            crossOrigin: "anonymous"
+          }),
+          visible: false,
+          zIndex: 3 + i
+        });
+        olMap.addLayer(capasBaseExtra[b.id]);
+      });
+      olMap.addLayer(capaPNOAOL);
+      olMap.addLayer(capaAMS1956OL);
+    }
+
+    // Grosor según escala: más fino cuanto más alejado el zoom
+    function anchoCamino(res) {
+      if (!(res > 0)) return 4.5;
+      if (res >= 40) return 1.5;
+      if (res >= 15) return 2;
+      if (res >= 6) return 3;
+      return 4.5;
+    }
+
+    function estiloEntidadCamino(feature, resolution) {
+      const props = feature.getProperties ? feature.getProperties() : {};
+      const codigo = props.codigo || "";
+      const nombre = props.nom_propuesto || codigo;
+      const cfg = estilosPorCodigo[codigo] || { color: "#e63946", lineDash: null };
+
+      const textoEtiqueta = codigo ? `${codigo} · ${nombre}` : nombre;
+      const resOk = (typeof resolution === "number" && isFinite(resolution));
+      // Tramo principal (el más largo) siempre candidato; el resto solo con zoom de detalle.
+      // overflow:false + declutter hacen que solo se pinte la etiqueta si cabe sobre la línea.
+      const mostrarEtiqueta = resOk ? (resolution <= 45 && (props._principal === true || resolution <= 2.5)) : true;
+
+      return new ol.style.Style({
+        stroke: new ol.style.Stroke({
+          color: cfg.color,
+          width: anchoCamino(resolution),
+          lineDash: cfg.lineDash,
+          lineCap: "butt",
+          lineJoin: "round"
+        }),
+        text: mostrarEtiqueta ? new ol.style.Text({
+          text: textoEtiqueta,
+          placement: "line",
+          textBaseline: "bottom",
+          offsetY: -8,
+          font: "700 14.5px 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+          fill: new ol.style.Fill({ color: "#ffffff" }),
+          stroke: new ol.style.Stroke({
+            color: "#0f172a",
+            width: 5,
+            lineJoin: "round"
+          }),
+          backgroundFill: new ol.style.Fill({ color: "rgba(15, 23, 42, 0.55)" }),
+          backgroundStroke: new ol.style.Stroke({ color: cfg.color, width: 1.5 }),
+          padding: [2, 6, 2, 6],
+          overflow: false
+        }) : undefined
+      });
+    }
+
+    function crearCapaVectorialOL(geojson, projCode) {
+      const format = new ol.format.GeoJSON({
+        dataProjection: CRS_DATOS,
+        featureProjection: projCode
+      });
+      const features = format.readFeatures(geojson);
+      const source = new ol.source.Vector({ features: features });
+
+      const vectorLayer = new ol.layer.Vector({
+        source: source,
+        style: estiloEntidadCamino,
+        declutter: true,
+        zIndex: 50
+      });
+
+      olMap.addLayer(vectorLayer);
+
+      fuenteResaltadoOL = new ol.source.Vector();
+      capaResaltadoOL = new ol.layer.Vector({
+        source: fuenteResaltadoOL,
+        style: estiloResaltado,
+        zIndex: 100
+      });
+      olMap.addLayer(capaResaltadoOL);
+
+      return { vectorLayer, source, format };
+    }
+
+    function crearMapaMapeaSeguro(centro3857) {
+      const opts = {
+        container: "mapjs",
+        zoom: 15,
+        center: {
+          x: centro3857[0],
+          y: centro3857[1],
+          draw: false
+        }
+      };
+      try {
+        return M.map(opts);
+      } catch (e1) {
+        return M.map({ ...opts, controls: [] });
+      }
+    }
+
+    async function iniciarVisor() {
+      registrarEPSG25830();
+
+      try {
+        const rawData = await obtenerGeoJSONCrudo();
+        geojsonGlobal = prepararGeoJSONCaminos(rawData);
+        construirCaminos(geojsonGlobal.features);
+        poblarSelector();
+      } catch (err) {
+        console.error("Error cargando GeoJSON:", err);
+        setStatus("Error al cargar el GeoJSON: " + err.message, true);
+        return;
+      }
+
+      const centro3857 = lonLatToProjection(CENTRO_INICIAL[0], CENTRO_INICIAL[1], "EPSG:3857");
+
+      try {
+        mapaMapea = crearMapaMapeaSeguro(centro3857);
+      } catch (errMap) {
+        console.error("Error inicializando M.map:", errMap);
+        setStatus("Error inicializando API Mapea: " + errMap.message, true);
+        return;
+      }
+
+      olMap = mapaMapea.getMapImpl();
+      if (olMap) {
+        const centro25830 = lonLatToProjection(CENTRO_INICIAL[0], CENTRO_INICIAL[1], "EPSG:25830");
+        let usando25830 = false;
+        try {
+          const p25830 = ol.proj.get("EPSG:25830");
+          if (p25830 && typeof proj4 !== "undefined" && proj4("EPSG:4326", "EPSG:25830", CENTRO_INICIAL).every(isFinite)) {
+            olMap.setView(new ol.View({
+              projection: p25830,
+              center: centro25830,
+              zoom: 15
+            }));
+            usando25830 = true;
+          }
+        } catch (eView25830) {
+          console.warn("Vista EPSG:25830 no aplicada directamente, manteniendo proyección actual:", eView25830);
+        }
+
+        const viewProj = olMap.getView().getProjection();
+        vistaActivaCode = (viewProj && viewProj.getCode()) ? viewProj.getCode() : (usando25830 ? "EPSG:25830" : "EPSG:3857");
+
+        const sbSrs = document.getElementById("sb-srs");
+        if (sbSrs) sbSrs.textContent = vistaActivaCode;
+
+        const existingLayers = olMap.getLayers().getArray().slice();
+        existingLayers.forEach(lyr => {
+          olMap.removeLayer(lyr);
+        });
+
+        crearOrtofotosTeseladasOL(vistaActivaCode);
+        olVectorHelper = crearCapaVectorialOL(geojsonGlobal, vistaActivaCode);
+
+        const extent = olVectorHelper.source.getExtent();
+        if (extent && extent.every(isFinite)) {
+          olMap.getView().fit(extent, { padding: [60, 60, 60, 400], maxZoom: 16 });
+        }
+
+        olMap.getView().on("change:resolution", actualizarControlesZoomYEstado);
+        olMap.on("moveend", actualizarControlesZoomYEstado);
+
+        olMap.on("pointermove", function(evt) {
+          if (!evt.coordinate) return;
+          const x = evt.coordinate[0];
+          const y = evt.coordinate[1];
+          const sbCoords = document.getElementById("sb-coords");
+          if (sbCoords && isFinite(x) && isFinite(y)) {
+            const unitLabel = vistaActivaCode === "EPSG:25830" ? "X, Y (m)" : "X, Y";
+            sbCoords.textContent = `${unitLabel}: ${x.toFixed(1)}, ${y.toFixed(1)}`;
+          }
+        });
+
+        olMap.on("singleclick", function(evt) {
+          let hecho = false;
+          olMap.forEachFeatureAtPixel(evt.pixel, function(feature) {
+            if (hecho) return;
+            const featObj = geojsonGlobal.features[Number(feature.get("_featureIndex"))];
+            const c = featObj && caminoPorCodigo[featObj.properties.codigo];
+            if (!c) return;
+            seleccionarCamino(caminosLista.indexOf(c), c.tramos.indexOf(featObj), false);
+            hecho = true;
+          }, { hitTolerance: 10, layerFilter: l => l === olVectorHelper.vectorLayer });
+          if (hecho) { cerrarPopup(); return; }
+
+          let featHit = null, capaHit = null;
+          const capasV = Object.keys(capasVect).map(k => capasVect[k]);
+          olMap.forEachFeatureAtPixel(evt.pixel, function(feature, layer) {
+            if (!featHit) { featHit = feature; capaHit = layer; }
+          }, { hitTolerance: 8, layerFilter: l => capasV.indexOf(l) >= 0 && l.getVisible() });
+          if (featHit) { mostrarPopupAtributos(capaHit.get("nombre") || "Capa vectorial", featHit); return; }
+
+          if (capasBaseExtra.catastro && capasBaseExtra.catastro.getVisible()) { consultarCatastro(evt.coordinate); return; }
+          cerrarPopup();
+        });
+
+        poblarMenuVectoriales();
+
+        // Si el usuario arrastra el mapa, se deja de centrar automáticamente en su ubicación
+        olMap.on("pointerdrag", function() {
+          if (geoWatchId !== null && geoSeguir) { geoSeguir = false; actualizarBotonUbicacion(); }
+        });
+        actualizarControlesZoomYEstado();
+      }
+
+    }
+
+    function activarOrtofoto(cual) {
+      if (!capaPNOAOL || !capaAMS1956OL) return;
+      capaPNOAOL.setVisible(cual === "pnoa");
+      capaAMS1956OL.setVisible(cual === "ams56");
+      baseActivaId = cual;
+      BASES_EXTRA.forEach(b => {
+        if (!capasBaseExtra[b.id]) return;
+        // Las bases cuyo nombre de capa se resuelve por GetCapabilities se muestran al localizarlo
+        capasBaseExtra[b.id].setVisible(cual === b.id && (!b.buscar || b.resuelto === true));
+        if (cual === b.id && b.buscar && !b.resuelto) resolverCapaWMS(b);
+      });
+      ["pnoa", "ams56"].concat(BASES_EXTRA.map(b => b.id)).forEach(id => {
+        const btn = document.getElementById("btn-" + id);
+        if (btn) btn.classList.toggle("active", id === cual);
+      });
+      const btnBase = document.getElementById("btn-base");
+      if (btnBase) btnBase.classList.toggle("active", BASES_EXTRA.some(b => b.id === cual));
+      const menu = document.getElementById("menu-base");
+      if (menu) menu.classList.remove("open");
+    }
+
+    function cerrarMenus() {
+      ["menu-base", "menu-vect"].forEach(id => {
+        const m = document.getElementById(id);
+        if (m) m.classList.remove("open");
+      });
+    }
+    function toggleMenuBase(ev) {
+      ev.stopPropagation();
+      const m = document.getElementById("menu-base");
+      const abrir = !m.classList.contains("open");
+      cerrarMenus();
+      if (abrir) m.classList.add("open");
+    }
+    function toggleMenuVect(ev) {
+      ev.stopPropagation();
+      const m = document.getElementById("menu-vect");
+      const abrir = !m.classList.contains("open");
+      cerrarMenus();
+      if (abrir) m.classList.add("open");
+    }
+    document.addEventListener("click", cerrarMenus);
+
+    // --- Capas vectoriales GeoJSON ---
+    function estiloTerminoMunicipal() {
+      // Punto y raya negro sobre un halo blanco: se ve sobre ortofotos y mapas claros u oscuros
+      return [
+        new ol.style.Style({ fill: null, stroke: new ol.style.Stroke({ color: "rgba(255, 255, 255, 0.95)", width: 5.5 }), zIndex: 1 }),
+        new ol.style.Style({ fill: null, stroke: new ol.style.Stroke({ color: "#111111", width: 2.2, lineDash: [14, 5, 2, 5] }), zIndex: 2 })
+      ];
+    }
+
+    function normTxt(v) {
+      return String(v === null || v === undefined ? "" : v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+    }
+
+    function poblarMenuVectoriales() {
+      const m = document.getElementById("menu-vect");
+      if (!m) return;
+      m.innerHTML = "";
+      CAPAS_VECTORIALES.forEach(def => {
+        const lab = document.createElement("label");
+        lab.innerHTML = `<input type="checkbox" id="chk-vect-${def.id}" onchange="toggleCapaVectorial('${def.id}', this.checked)"> <svg width="34" height="12" viewBox="0 0 34 12" fill="none" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" stroke="#ffffff" stroke-width="5" fill="none"/><line x1="1" y1="6" x2="33" y2="6" stroke="#111111" stroke-width="2" stroke-dasharray="9,3,1.5,3" fill="none"/></svg> ${escapeHtml(def.nombre)}`;
+        m.appendChild(lab);
+      });
+    }
+
+    async function cargarCapaVectorial(def) {
+      let ultimo = null;
+      for (const base of GEOJSON_URLS) {
+        const url = base.replace(/[^\/]+$/, def.fichero);
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error("HTTP " + resp.status + " en " + url);
+          const data = await resp.json();
+          let crs = detectarCRS(data);
+          if (!ol.proj.get(crs)) crs = "EPSG:4326";
+          const format = new ol.format.GeoJSON({ dataProjection: crs, featureProjection: vistaActivaCode });
+          let feats = format.readFeatures(data);
+          if (def.filtro) {
+            feats = feats.filter(f => normTxt(f.get(def.filtro.campo)) === normTxt(def.filtro.valor));
+          }
+          if (!feats.length) throw new Error("el fichero no contiene entidades");
+          const capa = new ol.layer.Vector({ source: new ol.source.Vector({ features: feats }), style: def.estilo, zIndex: def.zIndex || 40 });
+          capa.set("nombre", def.nombre);
+          return capa;
+        } catch (err) {
+          console.warn("No se pudo cargar", url, err);
+          ultimo = err;
+        }
+      }
+      throw ultimo || new Error("sin URL disponible");
+    }
+
+    async function toggleCapaVectorial(id, activa) {
+      const def = CAPAS_VECTORIALES.find(c => c.id === id);
+      if (!def) return;
+      if (!activa) { if (capasVect[id]) capasVect[id].setVisible(false); return; }
+      try {
+        if (!capasVect[id]) { capasVect[id] = await cargarCapaVectorial(def); olMap.addLayer(capasVect[id]); }
+        capasVect[id].setVisible(true);
+      } catch (err) {
+        setStatus("No se pudo cargar la capa “" + def.nombre + "”: " + err.message, true);
+        const cb = document.getElementById("chk-vect-" + id);
+        if (cb) cb.checked = false;
+      }
+    }
+
+    // --- Consulta (ventana de información) ---
+    function mostrarPopup(titulo, html) {
+      document.getElementById("popup-titulo").textContent = titulo;
+      document.getElementById("popup-cuerpo").innerHTML = html;
+      document.getElementById("popup-consulta").style.display = "block";
+    }
+    function cerrarPopup() { document.getElementById("popup-consulta").style.display = "none"; }
+
+    function mostrarPopupAtributos(titulo, feature) {
+      const props = feature.getProperties();
+      const gname = feature.getGeometryName();
+      const filas = Object.keys(props)
+        .filter(k => k !== gname && k.charAt(0) !== "_" && props[k] !== null && String(props[k]).trim() !== "")
+        .map(k => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(props[k])}</td></tr>`).join("");
+      mostrarPopup(titulo, filas ? `<table>${filas}</table>` : "<em>Sin atributos</em>");
+    }
+
+    async function consultarCatastro(coord) {
+      const src = capasBaseExtra.catastro && capasBaseExtra.catastro.getSource();
+      if (!src) return;
+      const view = olMap.getView();
+      const url = src.getFeatureInfoUrl(coord, view.getResolution(), view.getProjection(), { INFO_FORMAT: "text/html", QUERY_LAYERS: "Catastro" });
+      if (!url) return;
+      const enlace = `<p style="margin:8px 0 0;"><a href="${escapeHtml(url)}" target="_blank" rel="noopener">Abrir en una pestaña nueva</a></p>`;
+      mostrarPopup("Catastro", "<em>Consultando…</em>");
+      try {
+        // Se descarga la respuesta para que sus enlaces (referencia catastral) se abran en una pestaña nueva
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const doc = new DOMParser().parseFromString(await resp.text(), "text/html");
+        doc.querySelectorAll("script, style, link, iframe, object, embed, base").forEach(n => n.remove());
+        doc.querySelectorAll("*").forEach(el => {
+          Array.from(el.attributes).forEach(at => { if (/^on/i.test(at.name)) el.removeAttribute(at.name); });
+        });
+        doc.querySelectorAll("a[href]").forEach(a => {
+          let abs = null;
+          try { abs = new URL(a.getAttribute("href"), url); } catch (e) { /* enlace no válido */ }
+          if (abs && /^https?:$/.test(abs.protocol)) {
+            a.setAttribute("href", abs.href);
+            a.setAttribute("target", "_blank");
+            a.setAttribute("rel", "noopener");
+          } else {
+            a.removeAttribute("href");
+          }
+        });
+        const cuerpo = doc.body ? doc.body.innerHTML.trim() : "";
+        if (!cuerpo) throw new Error("respuesta vacía");
+        mostrarPopup("Catastro", cuerpo);
+      } catch (err) {
+        // Si el navegador no permite leer la respuesta, se muestra tal cual en un marco
+        console.warn("Catastro: no se pudo leer la respuesta, se usa el marco", err);
+        mostrarPopup("Catastro", `<iframe src="${escapeHtml(url)}" style="width:100%; height:240px; border:0;"></iframe><p style="margin:6px 0 0; color:#4b5563;">Para abrir la ficha de la parcela usa el enlace de abajo.</p>` + enlace);
+      }
+    }
+
+    // --- Mi ubicación (seguimiento GPS) ---
+    let geoWatchId = null, geoFuente = null, geoCapa = null, geoSeguir = true, geoPrimera = true;
+
+    function actualizarBotonUbicacion() {
+      const b = document.getElementById("btn-ubicacion");
+      if (!b) return;
+      const activo = geoWatchId !== null;
+      b.classList.toggle("geo-on", activo && geoSeguir);
+      b.classList.toggle("geo-libre", activo && !geoSeguir);
+      b.title = !activo ? "Mostrar mi ubicación"
+        : (geoSeguir ? "Siguiendo tu ubicación (pulsa para dejar de seguir)" : "Pulsa para volver a centrar en tu ubicación");
+    }
+
+    function crearCapaUbicacion() {
+      geoFuente = new ol.source.Vector();
+      geoCapa = new ol.layer.Vector({
+        source: geoFuente,
+        zIndex: 200,
+        style: function(f) {
+          if (f.get("tipo") === "precision") {
+            return new ol.style.Style({
+              fill: new ol.style.Fill({ color: "rgba(37, 99, 235, 0.12)" }),
+              stroke: new ol.style.Stroke({ color: "rgba(37, 99, 235, 0.55)", width: 1 })
+            });
+          }
+          return new ol.style.Style({
+            image: new ol.style.Circle({
+              radius: 8,
+              fill: new ol.style.Fill({ color: "#2563eb" }),
+              stroke: new ol.style.Stroke({ color: "#ffffff", width: 3 })
+            })
+          });
+        }
+      });
+      olMap.addLayer(geoCapa);
+    }
+
+    function alUbicar(pos) {
+      const view = olMap.getView();
+      const proj = view.getProjection();
+      const c = lonLatToProjection(pos.coords.longitude, pos.coords.latitude, proj.getCode());
+      if (!c || !c.every(isFinite)) return;
+      let k = 1;
+      try { k = ol.proj.getPointResolution(proj, 1, c) || 1; } catch (e) { /* sin corrección */ }
+      geoFuente.clear();
+      const fPrec = new ol.Feature(new ol.geom.Circle(c, (pos.coords.accuracy || 0) / k));
+      fPrec.set("tipo", "precision");
+      const fPto = new ol.Feature(new ol.geom.Point(c));
+      fPto.set("tipo", "punto");
+      geoFuente.addFeatures([fPrec, fPto]);
+      if (geoPrimera) {
+        geoPrimera = false;
+        view.animate({ center: c, zoom: Math.max(view.getZoom() || 0, 16), duration: 600 });
+      } else if (geoSeguir) {
+        view.animate({ center: c, duration: 400 });
+      }
+    }
+
+    function errorUbicacion(err) {
+      const msgs = {
+        1: "No se pudo obtener tu ubicación: permiso denegado. Actívalo en los ajustes del navegador para este sitio.",
+        2: "No se pudo obtener tu ubicación: señal no disponible.",
+        3: "No se pudo obtener tu ubicación: se agotó el tiempo de espera."
+      };
+      setStatus(msgs[err.code] || "No se pudo obtener tu ubicación.", true);
+      if (err.code === 1) detenerUbicacion();
+    }
+
+    function detenerUbicacion() {
+      if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId);
+      geoWatchId = null;
+      if (geoFuente) geoFuente.clear();
+      actualizarBotonUbicacion();
+    }
+
+    function alternarUbicacion() {
+      if (!navigator.geolocation) {
+        setStatus("Tu navegador no permite obtener la ubicación.", true);
+        return;
+      }
+      if (geoWatchId !== null) {
+        if (geoSeguir) { detenerUbicacion(); return; }
+        // Estaba activa pero sin seguir: volver a centrar y seguir
+        geoSeguir = true;
+        actualizarBotonUbicacion();
+        const feats = geoFuente ? geoFuente.getFeatures() : [];
+        const pto = feats.find(f => f.get("tipo") === "punto");
+        if (pto) olMap.getView().animate({ center: pto.getGeometry().getCoordinates(), duration: 400 });
+        return;
+      }
+      if (!geoCapa) crearCapaUbicacion();
+      geoSeguir = true;
+      geoPrimera = true;
+      setStatus("", false);
+      geoWatchId = navigator.geolocation.watchPosition(alUbicar, errorUbicacion, {
+        enableHighAccuracy: true, maximumAge: 5000, timeout: 20000
+      });
+      actualizarBotonUbicacion();
+    }
+
+    // Localiza por nombre la capa de un WMS (para servicios cuyo nombre de capa no se conoce de antemano)
+    async function resolverCapaWMS(def) {
+      if (def.resolviendo || def.resuelto) return;
+      def.resolviendo = true;
+      try {
+        const resp = await fetch(def.url + "?SERVICE=WMS&REQUEST=GetCapabilities");
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const xml = new DOMParser().parseFromString(await resp.text(), "text/xml");
+        const nombres = [];
+        let hallada = null;
+        Array.from(xml.getElementsByTagNameNS("*", "Layer")).forEach(l => {
+          const nm = Array.from(l.children).find(c => c.localName === "Name");
+          const tt = Array.from(l.children).find(c => c.localName === "Title");
+          if (!nm) return;
+          const name = nm.textContent.trim();
+          const title = tt ? tt.textContent.trim() : "";
+          nombres.push(name + " (" + title + ")");
+          if (!hallada && def.buscar.test(name + " " + title)) hallada = name;
+        });
+        console.info("Capas disponibles en " + def.url + ":", nombres);
+        if (!hallada) throw new Error("no se encontró ninguna capa que coincida");
+        def.layers = hallada;
+        def.resuelto = true;
+        const capa = capasBaseExtra[def.id];
+        capa.getSource().updateParams({ "LAYERS": hallada });
+        if (baseActivaId === def.id) capa.setVisible(true);
+      } catch (err) {
+        console.warn("No se pudo resolver la capa de " + def.nombre, err);
+        setStatus("No se pudo localizar la capa “" + def.nombre + "”: " + err.message, true);
+      } finally {
+        def.resolviendo = false;
+      }
+    }
+
+    function minimizarPanel() {
+      const panel = document.getElementById("info-panel");
+      const min = panel.classList.toggle("minimizado");
+      const b = document.getElementById("btn-min-panel");
+      b.textContent = min ? "□" : "_";
+      b.title = min ? "Restaurar panel" : "Minimizar panel";
+    }
+
+    // Muestra u oculta los caminos (y su resaltado) para ver el fondo
+    function toggleCaminos(v) {
+      caminosVisibles = !!v;
+      if (olVectorHelper) olVectorHelper.vectorLayer.setVisible(caminosVisibles);
+      if (capaResaltadoOL) capaResaltadoOL.setVisible(caminosVisibles);
+    }
+
+    function poblarSelector() {
+      const sel = document.getElementById("selector-caminos");
+      if (!sel) return;
+      sel.innerHTML = `<option value="">-- Seleccionar camino --</option>`;
+      caminosLista.forEach((c, i) => {
+        const opt = document.createElement("option");
+        opt.value = String(i);
+        opt.textContent = `${c.codigo} · ${c.nombre}`;
+        sel.appendChild(opt);
+      });
+    }
+
+    function estiloResaltado(feature, resolution) {
+      const actual = feature.get("_actual") === true;
+      const cfg = estilosPorCodigo[feature.get("codigo")] || { color: "#e63946" };
+      const base = anchoCamino(resolution);
+      return new ol.style.Style({
+        stroke: new ol.style.Stroke({
+          color: actual ? "#00e5ff" : cfg.color,
+          width: actual ? base + 4 : base + 2.5,
+          lineCap: "butt",
+          lineJoin: "round"
+        }),
+        zIndex: actual ? 2 : 1
+      });
+    }
+
+    function resaltarCamino(camino, idxTramo) {
+      if (!fuenteResaltadoOL || !olVectorHelper) return;
+      fuenteResaltadoOL.clear();
+      olFeatsResaltadas = olVectorHelper.format.readFeatures({ type: "FeatureCollection", features: camino.tramos });
+      olFeatsResaltadas.forEach((f, i) => f.set("_actual", i === idxTramo));
+      fuenteResaltadoOL.addFeatures(olFeatsResaltadas);
+    }
+
+    function encuadrar(ext, duration) {
+      if (olMap && ext && ext.every(isFinite)) {
+        olMap.getView().fit(ext, { padding: [90, 90, 90, 410], maxZoom: 16, duration });
+      }
+    }
+
+    function seleccionarCamino(idxCamino, idxTramo = 0, hacerZoom = true) {
+      const c = caminosLista[Number(idxCamino)];
+      if (!c) return;
+      caminoActual = c;
+      tramoActual = Math.max(0, Math.min(idxTramo, c.tramos.length - 1));
+      const sel = document.getElementById("selector-caminos");
+      if (sel) sel.value = String(idxCamino);
+      resaltarCamino(c, tramoActual);
+      if (hacerZoom) encuadrar(fuenteResaltadoOL.getExtent(), 500);
+      mostrarTramo();
+    }
+
+    function seleccionarPorIndice(idx) {
+      if (idx === "") {
+        caminoActual = null;
+        if (fuenteResaltadoOL) fuenteResaltadoOL.clear();
+        document.getElementById("paginador-tramos").innerHTML = "";
+        document.getElementById("tabla-atributos").innerHTML = "";
+        return;
+      }
+      seleccionarCamino(idx, 0, true);
+    }
+
+    function irATramo(i) {
+      if (!caminoActual || i < 0 || i >= caminoActual.tramos.length) return;
+      tramoActual = i;
+      olFeatsResaltadas.forEach((f, k) => f.set("_actual", k === i));
+      const g = olFeatsResaltadas[i] && olFeatsResaltadas[i].getGeometry();
+      if (g) encuadrar(g.getExtent(), 400);
+      mostrarTramo();
+    }
+
+    function mostrarTramo() {
+      if (!caminoActual) return;
+      renderizarPaginador();
+      mostrarTablaAtributos(caminoActual.tramos[tramoActual].properties);
+    }
+
+    function renderizarPaginador() {
+      const cont = document.getElementById("paginador-tramos");
+      if (!cont) return;
+      const n = caminoActual ? caminoActual.tramos.length : 0;
+      if (n <= 1) { cont.innerHTML = ""; return; }
+      const p = tramoActual;
+      let html = `<div class="pager"><div class="pager-label">Este camino tiene ${n} tramos · tramo ${p + 1} de ${n}</div>`;
+      html += `<button ${p === 0 ? "disabled" : ""} onclick="irATramo(${p - 1})" title="Tramo anterior">‹</button>`;
+      let prev = -1;
+      for (let i = 0; i < n; i++) {
+        if (!(i === 0 || i === n - 1 || Math.abs(i - p) <= 1)) continue;
+        if (prev >= 0 && i - prev > 1) html += `<span class="gap">…</span>`;
+        html += `<button class="${i === p ? "active" : ""}" onclick="irATramo(${i})">${i + 1}</button>`;
+        prev = i;
+      }
+      html += `<button ${p === n - 1 ? "disabled" : ""} onclick="irATramo(${p + 1})" title="Tramo siguiente">›</button></div>`;
+      cont.innerHTML = html;
+    }
+
+    function verTodosLosCaminos() {
+      if (!olMap || !olVectorHelper) return;
+      const ext = olVectorHelper.source.getExtent();
+      if (ext && ext.every(isFinite)) {
+        olMap.getView().fit(ext, { padding: [60, 60, 60, 400], maxZoom: 16, duration: 500 });
+      }
+    }
+
+    function renderizarMuestraSimbologiaHTML(cfg) {
+      return `
+        <svg width="42" height="14" viewBox="0 0 42 14" style="vertical-align:middle;" aria-label="Simbología del camino">
+          <line x1="2" y1="7" x2="40" y2="7" stroke="${cfg.color}" stroke-width="4.5" stroke-linecap="butt" />
+        </svg>`;
+    }
+
+    function escapeHtml(v) {
+      return String(v).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+    function fmt(v) {
+      return (v === null || v === undefined || String(v).trim() === "") ? "—" : escapeHtml(v);
+    }
+    function fmtLongitud(v) {
+      if (v === null || v === undefined || String(v).trim() === "") return "—";
+      const n = Number(String(v).replace(",", "."));
+      return isFinite(n) ? `${n.toLocaleString("es-ES", { maximumFractionDigits: 1 })} m` : escapeHtml(v);
+    }
+
+    // Ficha del tramo: campos conocidos con alias y, a continuación, el resto de atributos de la capa
+    const CAMPOS_FICHA = [
+      ["nom_propuesto", "Nombre", fmt],
+      ["titularidad", "Titularidad", fmt],
+      ["pecuaria", "¿Es vía pecuaria?", fmt],
+      ["longitud", "Longitud", fmtLongitud],
+      ["deslinde", "¿Está deslindado?", fmt],
+      ["fotointerpretacion", "Tipo de ajuste Ortofoto 1956", fmt],
+      ["firme", "Tipo de firme", fmt],
+      ["municipio", "Municipio", fmt],
+      ["tramo", "Tramo", fmt]
+    ];
+    const CLAVES_NORMALIZADAS = new Set(["codigo", "nom_propuesto", "titularidad", "pecuaria", "longitud", "deslinde", "fotointerpretacion", "firme", "municipio", "tramo"]);
+    // Nombres originales que ya se muestran a través de los campos normalizados
+    const CLAVES_ALIAS = new Set(["cod", "id_camino", "nom_propue", "nombre", "nom", "name", "denominacion", "titularida", "longitud_m", "shape_leng", "deslindado", "fotointerp"]);
+
+    function mostrarTablaAtributos(p) {
+      const cfg = estilosPorCodigo[p.codigo] || { color: "#999999", lineDash: null };
+      const filas = [];
+      filas.push(`<tr><td>Código</td><td><strong>${fmt(p.codigo)}</strong></td></tr>`);
+      CAMPOS_FICHA.forEach(([k, alias, f]) => {
+        const v = p[k];
+        const vacio = (v === null || v === undefined || String(v).trim() === "");
+        if (k === "nom_propuesto" || !vacio) filas.push(`<tr><td>${alias}</td><td>${f(v)}</td></tr>`);
+        if (k === "nom_propuesto") {
+          filas.push(`<tr><td>Simbología</td><td><label style="cursor:pointer;"><input type="checkbox" ${caminosVisibles ? "checked" : ""} onchange="toggleCaminos(this.checked)" style="vertical-align:middle; margin-right:6px;" title="Mostrar u ocultar los caminos">${renderizarMuestraSimbologiaHTML(cfg)}</label></td></tr>`);
+        }
+      });
+      Object.keys(p).forEach(k => {
+        const lk = k.toLowerCase();
+        if (k.charAt(0) === "_" || CLAVES_NORMALIZADAS.has(lk) || CLAVES_ALIAS.has(lk)) return;
+        const v = p[k];
+        if (v === null || v === undefined || String(v).trim() === "" || typeof v === "object") return;
+        filas.push(`<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`);
+      });
+      document.getElementById("tabla-atributos").innerHTML = `<table>${filas.join("")}</table>`;
+    }
+
+    window.addEventListener("load", iniciarVisor);
+  </script>
+<div id="popup-consulta">
+  <div class="popup-head"><strong id="popup-titulo"></strong><button onclick="cerrarPopup()" title="Cerrar">×</button></div>
+  <div id="popup-cuerpo"></div>
+</div>
+</body>
+</html>
