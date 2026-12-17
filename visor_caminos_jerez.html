@@ -408,7 +408,20 @@
     const CAPAS_VECTORIALES = [
       {
         id: "termino_municipal", nombre: "Término municipal", fichero: "termino_municipal_jerez_de_la_frontera.geojson",
-        estilo: estiloTerminoMunicipal, zIndex: 40
+        estilo: estiloTerminoMunicipal, zIndex: 40, activaInicio: true,
+        icono: `<line x1="1" y1="6" x2="33" y2="6" stroke="#ffffff" stroke-width="5"/><line x1="1" y1="6" x2="33" y2="6" stroke="#111111" stroke-width="2" stroke-dasharray="9,3,1.5,3"/>`
+      },
+      {
+        // Por debajo de los caminos (zIndex 50)
+        id: "parcelas_dominio_publico", nombre: "Parcelas Dominio Público", fichero: "parcelas_dominio_publico_jerez.geojson",
+        estilo: estiloParcelasDominioPublico, zIndex: 45, enlaceCatastro: true,
+        icono: `<rect x="1" y="1" width="32" height="10" fill="none" stroke="#e00000" stroke-width="1.2"/><g fill="#e00000"><circle cx="6" cy="4" r="0.9"/><circle cx="12" cy="4" r="0.9"/><circle cx="18" cy="4" r="0.9"/><circle cx="24" cy="4" r="0.9"/><circle cx="29" cy="4" r="0.9"/><circle cx="9" cy="8" r="0.9"/><circle cx="15" cy="8" r="0.9"/><circle cx="21" cy="8" r="0.9"/><circle cx="27" cy="8" r="0.9"/></g>`
+      },
+      {
+        // Por debajo de los caminos (zIndex 50), que siempre quedan por encima del resto de capas
+        id: "deslindes", nombre: "Deslindes", fichero: "deslindes_jerez.geojson",
+        estilo: estiloDeslindes, zIndex: 47,
+        icono: `<line x1="1" y1="6" x2="33" y2="6" stroke="#0050ff" stroke-width="3" stroke-dasharray="8,5"/>`
       }
     ];
     let capasVect = {};
@@ -932,7 +945,7 @@
           olMap.forEachFeatureAtPixel(evt.pixel, function(feature, layer) {
             if (!featHit) { featHit = feature; capaHit = layer; }
           }, { hitTolerance: 8, layerFilter: l => capasV.indexOf(l) >= 0 && l.getVisible() });
-          if (featHit) { mostrarPopupAtributos(capaHit.get("nombre") || "Capa vectorial", featHit); return; }
+          if (featHit) { mostrarPopupAtributos(capaHit.get("nombre") || "Capa vectorial", featHit, capaHit.get("enlaceCatastro") === true); return; }
 
           if (capasBaseExtra.catastro && capasBaseExtra.catastro.getVisible()) { consultarCatastro(evt.coordinate); return; }
           cerrarPopup();
@@ -1001,6 +1014,36 @@
       ];
     }
 
+    // Trama de puntos rojos para el relleno de las parcelas (se crea una sola vez)
+    let patronPuntosRojos = null;
+    function obtenerPatronPuntosRojos() {
+      if (patronPuntosRojos) return patronPuntosRojos;
+      const c = document.createElement("canvas");
+      c.width = 8; c.height = 8;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#e00000";
+      ctx.beginPath(); ctx.arc(2, 2, 1, 0, 2 * Math.PI); ctx.fill();
+      ctx.beginPath(); ctx.arc(6, 6, 1, 0, 2 * Math.PI); ctx.fill();
+      patronPuntosRojos = ctx.createPattern(c, "repeat");
+      return patronPuntosRojos;
+    }
+
+    function estiloParcelasDominioPublico() {
+      // Contorno rojo fino y continuo; interior relleno con puntos rojos
+      return new ol.style.Style({
+        fill: new ol.style.Fill({ color: obtenerPatronPuntosRojos() }),
+        stroke: new ol.style.Stroke({ color: "#e00000", width: 1.2 })
+      });
+    }
+
+    function estiloDeslindes() {
+      // Línea discontinua azul: los huecos dejan ver la capa de fondo (sin halo ni segunda línea)
+      return new ol.style.Style({
+        fill: null,
+        stroke: new ol.style.Stroke({ color: "#0050ff", width: 3, lineDash: [12, 8] })
+      });
+    }
+
     function normTxt(v) {
       return String(v === null || v === undefined ? "" : v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
     }
@@ -1011,8 +1054,14 @@
       m.innerHTML = "";
       CAPAS_VECTORIALES.forEach(def => {
         const lab = document.createElement("label");
-        lab.innerHTML = `<input type="checkbox" id="chk-vect-${def.id}" onchange="toggleCapaVectorial('${def.id}', this.checked)"> <svg width="34" height="12" viewBox="0 0 34 12" fill="none" aria-hidden="true"><line x1="1" y1="6" x2="33" y2="6" stroke="#ffffff" stroke-width="5" fill="none"/><line x1="1" y1="6" x2="33" y2="6" stroke="#111111" stroke-width="2" stroke-dasharray="9,3,1.5,3" fill="none"/></svg> ${escapeHtml(def.nombre)}`;
+        lab.innerHTML = `<input type="checkbox" id="chk-vect-${def.id}" onchange="toggleCapaVectorial('${def.id}', this.checked)"> <svg width="34" height="12" viewBox="0 0 34 12" fill="none" aria-hidden="true">${def.icono || ""}</svg> ${escapeHtml(def.nombre)}`;
         m.appendChild(lab);
+        // Solo las capas marcadas con activaInicio se muestran al arrancar el visor
+        if (def.activaInicio) {
+          const cb = lab.querySelector("input");
+          if (cb) cb.checked = true;
+          toggleCapaVectorial(def.id, true);
+        }
       });
     }
 
@@ -1034,6 +1083,7 @@
           if (!feats.length) throw new Error("el fichero no contiene entidades");
           const capa = new ol.layer.Vector({ source: new ol.source.Vector({ features: feats }), style: def.estilo, zIndex: def.zIndex || 40 });
           capa.set("nombre", def.nombre);
+          capa.set("enlaceCatastro", !!def.enlaceCatastro);
           return capa;
         } catch (err) {
           console.warn("No se pudo cargar", url, err);
@@ -1065,12 +1115,36 @@
     }
     function cerrarPopup() { document.getElementById("popup-consulta").style.display = "none"; }
 
-    function mostrarPopupAtributos(titulo, feature) {
+    // Enlace a la Sede Electrónica del Catastro a partir de una referencia catastral (14 o 20 caracteres)
+    function urlSedeCatastro(rcBruta) {
+      const rc = String(rcBruta === null || rcBruta === undefined ? "" : rcBruta).replace(/\s+/g, "").toUpperCase();
+      if (!/^[0-9A-Z]{14}([0-9A-Z]{6})?$/.test(rc)) return null;
+      let url = "https://www1.sedecatastro.gob.es/CYCBienInmueble/OVCListaBienes.aspx?";
+      // En parcelas rústicas (p. ej. 11020A...) los 5 primeros dígitos son provincia + municipio
+      if (/^\d{5}[A-Z]/.test(rc)) url += "del=" + rc.slice(0, 2) + "&muni=" + rc.slice(2, 5) + "&";
+      return url + "rc1=" + encodeURIComponent(rc.slice(0, 7)) + "&rc2=" + encodeURIComponent(rc.slice(7, 14));
+    }
+    // ¿Este campo contiene la referencia catastral? Por nombre del campo o, si no, por el formato del valor
+    function esCampoRefCatastral(clave, valor) {
+      const k = normTxt(clave).replace(/[^a-z0-9]/g, "");
+      const porNombre = k === "rc" || k.indexOf("refcat") >= 0 || k.indexOf("referenciacatastral") >= 0 || k === "refcatastral" || k === "pcat" || k === "parcelacatastral";
+      if (porNombre) return urlSedeCatastro(valor) !== null;
+      return /^\d{5}[A-Z]\d{9}[0-9A-Z]{0,6}$/i.test(String(valor).replace(/\s+/g, "")) && urlSedeCatastro(valor) !== null;
+    }
+
+    function mostrarPopupAtributos(titulo, feature, conEnlaceCatastro) {
       const props = feature.getProperties();
       const gname = feature.getGeometryName();
       const filas = Object.keys(props)
         .filter(k => k !== gname && k.charAt(0) !== "_" && props[k] !== null && String(props[k]).trim() !== "")
-        .map(k => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(props[k])}</td></tr>`).join("");
+        .map(k => {
+          const v = props[k];
+          const url = (conEnlaceCatastro && esCampoRefCatastral(k, v)) ? urlSedeCatastro(v) : null;
+          const celda = url
+            ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="Abrir en la Sede Electrónica del Catastro">${escapeHtml(v)} ↗</a>`
+            : escapeHtml(v);
+          return `<tr><td>${escapeHtml(k)}</td><td>${celda}</td></tr>`;
+        }).join("");
       mostrarPopup(titulo, filas ? `<table>${filas}</table>` : "<em>Sin atributos</em>");
     }
 
